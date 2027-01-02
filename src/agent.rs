@@ -645,11 +645,20 @@ fn remove_locked(ctx: &Context, name: &AgentName, force: bool) -> Result<RemoveR
         )));
     }
 
-    let registered = ctx
-        .repo
-        .worktrees()?
-        .iter()
-        .any(|w| resolve_lexically(&w.path) == ours);
+    // Git deletes ignored directories, including other worktrees hidden in them.
+    let mut registered = false;
+    for worktree in ctx.repo.worktrees()? {
+        let path = resolve_lexically(&worktree.path);
+        if path == ours {
+            registered = true;
+        } else if path.starts_with(&ours) {
+            return Err(Error::Refused(format!(
+                "worktree {} is inside {}; move or remove it first",
+                worktree.path.display(),
+                meta.worktree.display()
+            )));
+        }
+    }
     let mut rescued_ref = None;
     if registered && meta.worktree.is_dir() {
         let (changes, copied_lockfile) = user_changes(ctx, &meta)?;
