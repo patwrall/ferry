@@ -292,3 +292,47 @@ fn base_does_not_prune_unrelated_worktrees() {
         "user's worktree was pruned by ferry base: {status}"
     );
 }
+
+#[test]
+fn rm_protects_nested_worktrees() {
+    check_nested_removal(&["rm", "a"]);
+}
+
+#[test]
+fn forced_rm_protects_nested_worktrees() {
+    check_nested_removal(&["rm", "a", "--force"]);
+}
+
+#[test]
+fn worktree_remove_hook_protects_nested_worktrees() {
+    check_nested_removal(&["hook", "claude-worktree-remove"]);
+}
+
+fn check_nested_removal(args: &[&str]) {
+    use std::process::Stdio;
+
+    let repo = TestRepo::new();
+    repo.write(&repo.root().join(".gitignore"), ".nested/\n");
+    repo.commit_all("ignore nested worktrees");
+    repo.base();
+    let outer = repo.spawn("a");
+    repo.git(&outer, ["worktree", "add", "--detach", ".nested/sub"]);
+    let file = outer.join(".nested/sub/uncommitted");
+    repo.write(&file, "keep me");
+    assert_eq!(repo.git(&outer, ["status", "--porcelain"]), "");
+
+    let mut cmd = repo.ferry_cmd(args);
+    cmd.stderr(Stdio::piped());
+    let out = if args[0] == "hook" {
+        let mut child = cmd.stdin(Stdio::piped()).spawn().unwrap();
+        let input = serde_json::json!({ "cwd": repo.root(), "worktree_path": outer });
+        serde_json::to_writer(child.stdin.take().unwrap(), &input).unwrap();
+        child.wait_with_output().unwrap()
+    } else {
+        cmd.output().unwrap()
+    };
+    assert_eq!(fs::read_to_string(file).unwrap(), "keep me");
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains(".nested/sub"), "{stderr}");
+}

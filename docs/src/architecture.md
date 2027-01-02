@@ -81,8 +81,8 @@ Each one is enforced in code (module named) and covered by tests.
    created, overlay agent without a namespace, overlay upper dir still mounted
    by an unjoinable namespace, store paths overlayfs cannot express, an agent
    worktree inside the store or overlapping another agent's, and on `rm` a
-   dirty worktree, commits no ref reaches, running processes or an agent
-   nested inside.
+   dirty worktree, commits no ref reaches, running processes or a nested
+   agent or registered Git worktree.
 
 ## Module layout
 
@@ -303,7 +303,8 @@ listed under
 ### `ferry rm NAME [--force]`
 
 Refuses if processes still run for the agent (they hold `busy.lock`), if
-another agent's worktree is nested inside its worktree (even with
+another agent or a worktree registered in the same Git repository is
+nested inside its worktree (even in an ignored directory and even with
 `--force`), or, without `--force`, if the worktree has uncommitted changes or
 commits that no branch, tag or remote reaches. With `--force` such commits
 are kept under `refs/ferry/orphaned/<name>-<time>`. Removes the worktree and
